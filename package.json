@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "build": "NODE_OPTIONS='--max-old-space-size=4096' next build",
     "check": "pnpm check:env && pnpm test:env && pnpm lint && pnpm typecheck",
@@ -59,7 +62,8 @@
     "audit:prod": "node scripts/security/audit.mjs",
     "test:security": "node --test scripts/security/*.test.mjs",
     "billing:migrate": "tsx scripts/migrate-billing.ts",
-    "chat:migrate": "tsx scripts/migrate-chat.ts"
+    "chat:migrate": "tsx scripts/migrate-chat.ts",
+    "test:chat": "node --import tsx --test packages/ai-chat/src/*.test.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^2.0.53",

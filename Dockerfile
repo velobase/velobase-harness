@@ -17,7 +17,7 @@
 
 # ── Stage 1: Build ───────────────────────────────────────────────────────────
 
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 WORKDIR /app
 
 RUN apt-get update -y && \
@@ -45,7 +45,7 @@ RUN pnpm build
 
 # ── Stage 2: Runtime ─────────────────────────────────────────────────────────
 
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 WORKDIR /app
 
 # System dependencies for Prisma, Sharp, and fonts

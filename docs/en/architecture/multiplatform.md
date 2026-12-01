@@ -38,7 +38,8 @@ and [Expo monorepos](https://docs.expo.dev/guides/monorepos/).
 ## Run and verify
 
 Use Node 22.13+ (22 LTS recommended) and the pinned pnpm 10.12.1 for all platforms.
-Existing Web/server Node 20 deployment images remain supported.
+Web/server CI and deployment images also use Node 22. Pi Durable requires modern
+runtime APIs including `Promise.withResolvers`; Node 20 is not supported.
 
 ```bash
 pnpm install --frozen-lockfile
