@@ -153,6 +153,15 @@ const executor: AgentExecutor = {
         .filter((message) => message.parts.length > 0);
       const storage = await openPostgresStorage(getChatPool(), {
         sessionId: `chat:${input.conversationId}:${context.run.id}`,
+        fence: async (client) => {
+          const locked = await client.query(
+            `SELECT id FROM public.agent_runs
+             WHERE id = $1 AND epoch = $2 AND status = 'RUNNING'
+               AND lease_until > clock_timestamp() FOR UPDATE`,
+            [context.run.id, context.run.epoch],
+          );
+          if (!locked.rowCount) throw new AgentExecutionError("LEASE_LOST");
+        },
       });
       let steps = context.run.steps;
       const result = await runDurableChat<ChatUIMessage>({

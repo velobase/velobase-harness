@@ -987,6 +987,8 @@ export interface PostgresStorageOptions {
   readonly prefix?: string;
   readonly migrate?: boolean;
   readonly ownPool?: boolean;
+  /** Lock/check the host execution lease inside the same transaction as writes. */
+  readonly fence?: (client: PoolClient) => Promise<void>;
 }
 
 /** PostgreSQL implementation of the Pi Durable Storage contract. */
@@ -1007,6 +1009,7 @@ export class PostgresStorage implements Storage {
     sessionId: string,
     nextId: number,
     ownPool: boolean,
+    private readonly fence?: (client: PoolClient) => Promise<void>,
   ) {
     this.pool = pool;
     this.schema = schema;
@@ -1027,30 +1030,42 @@ export class PostgresStorage implements Storage {
     if (options.migrate !== false) {
       await applyPostgresMigrations(pool, schema);
     }
-    await pool.query(
-      `INSERT INTO ${schema.tables.durableMetadata} (session_id, next_id, next_seq)
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await options.fence?.(client);
+      await client.query(
+        `INSERT INTO ${schema.tables.durableMetadata} (session_id, next_id, next_seq)
        VALUES ($1, 2, 1)
        ON CONFLICT (session_id) DO NOTHING`,
-      [sessionId],
-    );
-    const { rows } = await pool.query<{
-      next_id: string | number;
-      next_seq: number;
-    }>(
-      `SELECT next_id, next_seq FROM ${schema.tables.durableMetadata} WHERE session_id = $1`,
-      [sessionId],
-    );
-    const metadata = rows[0];
-    if (!metadata) {
-      throw new Error("Durable PostgreSQL metadata is missing");
+        [sessionId],
+      );
+      const { rows } = await client.query<{
+        next_id: string | number;
+        next_seq: number;
+      }>(
+        `SELECT next_id, next_seq FROM ${schema.tables.durableMetadata} WHERE session_id = $1`,
+        [sessionId],
+      );
+      const metadata = rows[0];
+      if (!metadata) {
+        throw new Error("Durable PostgreSQL metadata is missing");
+      }
+      await client.query("COMMIT");
+      return new PostgresStorage(
+        pool,
+        schema,
+        sessionId,
+        Number(metadata.next_id),
+        options.ownPool === true,
+        options.fence,
+      );
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
-    return new PostgresStorage(
-      pool,
-      schema,
-      sessionId,
-      Number(metadata.next_id),
-      options.ownPool === true,
-    );
   }
 
   async commit(
@@ -1065,6 +1080,7 @@ export class PostgresStorage implements Storage {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      await this.fence?.(client);
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [

@@ -2,6 +2,7 @@ import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
 } from "@earendil-works/chord/context";
+import { isDeepStrictEqual } from "node:util";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type {
   AssistantMessage,
@@ -31,7 +32,9 @@ import {
   type Storage,
   type ToolExecutionResult,
   type ToolRegistration,
+  type Tx,
   ToolResultEntry,
+  ToolTask,
   UserEntry,
   type UserInput,
 } from "@earendil-works/pi-durable";
@@ -482,6 +485,54 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
     }
   };
 
+  const checkDispatch = () => {
+    options.abortSignal?.throwIfAborted();
+    if (capturedError !== undefined) throw capturedError;
+  };
+  // Pi reports extension hook errors and continues. Enforce the host gate at
+  // model dispatch too, before a provider can perform network I/O.
+  const streamSimple: Models["streamSimple"] = (
+    model,
+    messages,
+    streamOptions,
+  ) => {
+    checkDispatch();
+    return options.model.models.streamSimple(model, messages, {
+      ...streamOptions,
+      maxTokens: limits.maxOutputTokens,
+    });
+  };
+  const models = new Proxy(options.model.models, {
+    get(target, key) {
+      if (key === "streamSimple") return streamSimple;
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const restoredResults = new Map(
+    extractToolParts(
+      options.messages.at(-1) ?? { id: "", role: "assistant", parts: [] },
+    )
+      .filter(
+        (part) =>
+          part.state === "output-available" || part.state === "output-error",
+      )
+      .map((part) => [part.toolCallId, part]),
+  );
+  const validateRestoredCall = (call: ToolCall) => {
+    const restored = restoredResults.get(call.id);
+    if (
+      restored &&
+      (restored.toolName !== call.name ||
+        !isDeepStrictEqual(restored.input, call.arguments))
+    ) {
+      const error = new Error("TOOL_IDENTITY_CONFLICT");
+      recordFatalError(error);
+      throw error;
+    }
+    return restored;
+  };
+
   const piTools = Object.entries(options.tools ?? {}).map(([name, chatTool]) =>
     toPiDurableTool(name, chatTool, {
       replay: resolveToolPolicy(options.toolPolicies, name),
@@ -498,6 +549,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       toolContext: Parameters<typeof tool.execute>[2],
     ) => {
       try {
+        checkDispatch();
         return await tool.execute(args, api, toolContext);
       } catch (error) {
         recordFatalError(error);
@@ -512,6 +564,38 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       name: "velobase-chat",
       tools: wrappedPiTools,
       hooks: [
+        hook(ToolTask, {
+          afterTool: (call, result) => {
+            if (
+              !result.diagnostics?.some((item) => item.code === "interrupted")
+            )
+              return;
+            const restored = validateRestoredCall(call);
+            if (!restored) return;
+            // The host may have committed the effect before Pi saved its receipt.
+            // Replace the synthetic interruption before Pi commits/uses it.
+            const isError = restored.state === "output-error";
+            const output = isError
+              ? (restored.errorText ?? "Tool error")
+              : restored.output;
+            return {
+              output: [
+                {
+                  type: "text" as const,
+                  text:
+                    typeof output === "string"
+                      ? output
+                      : JSON.stringify(output ?? null),
+                },
+              ],
+              details: JSON.parse(
+                JSON.stringify(restored.output ?? null),
+              ) as JsonValue,
+              isError,
+              diagnostics: [],
+            };
+          },
+        }),
         hook(GenerationTask, {
           beforeRequest: async () => {
             try {
@@ -549,7 +633,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
   const harness = await Harness.open(
     options.storage,
     {
-      models: options.model.models,
+      models,
       registry,
       settings: {
         toolExecution: "sequential",
@@ -557,8 +641,8 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
           maxRetries: 0,
         },
         retry: {
-          enabled: false,
-          maxRetries: 0,
+          enabled: true,
+          maxRetries: 2,
           baseDelayMs: 1_000,
         },
         compaction: {
@@ -652,6 +736,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
     let submission;
 
     if (existingEntriesPage.items.length === 0) {
+      let seedHistory: ((tx: Tx) => Promise<void>) | undefined;
       // Seed prior branch history into the Pi Durable root conversation
       if (priorMessages.length > 0) {
         const preparedHistory: Array<
@@ -734,7 +819,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
         }
 
         if (preparedHistory.length > 0) {
-          await root.commit(async (tx) => {
+          seedHistory = async (tx) => {
             for (const item of preparedHistory) {
               if (item.kind === "user") {
                 const entry = await tx.appendEntry(UserEntry, root.id, {
@@ -765,7 +850,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
                 }
               }
             }
-          }, BACKGROUND_CONTEXT);
+          };
         }
       }
 
@@ -777,7 +862,14 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       if (restoredToolParts.length > 0) {
         // Seed the user message and restored tool calls/results, then continue
         const ts = Date.now();
-        await root.commit(async (tx) => {
+        const submissionId = await root.commit(async (tx) => {
+          // Admission must read before any table writes. Scheduling starts only
+          // after this transaction commits the complete restored transcript.
+          const id = await root.submit(tx, {
+            type: "continue",
+            requestId: `${options.requestId}:continue`,
+          });
+          await seedHistory?.(tx);
           const uEntry = await tx.appendEntry(UserEntry, root.id, {
             model: [
               {
@@ -831,16 +923,13 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
               data: { diagnostics: [] },
             });
           }
-        }, BACKGROUND_CONTEXT);
-
-        submission = await root.submit(
-          {
-            type: "continue",
-            requestId: `${options.requestId}:continue`,
-          },
-          context,
-        );
+          return id;
+        }, context);
+        submission = (await harness.submission(submissionId, context))!;
       } else {
+        // Import history atomically. A crash before admission is repaired by
+        // the missing-request branch below, without importing history twice.
+        if (seedHistory) await root.commit(seedHistory, context);
         submission = await root.submit(
           {
             type: "input",
@@ -862,6 +951,16 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
 
       // Reconcile any updated tool results from durable.restore() via ContextEdit
       if (restoredToolParts.length > 0) {
+        for (const entry of existingEntriesPage.items) {
+          if (entry.id <= minRunEntryId || entry.kind !== AssistantEntry.kind)
+            continue;
+          for (const message of entry.model ?? []) {
+            if (message.role !== "assistant") continue;
+            for (const part of message.content) {
+              if (part.type === "toolCall") validateRestoredCall(part);
+            }
+          }
+        }
         const toolResultEntries = existingEntriesPage.items.filter(
           (e) => e.id > minRunEntryId && e.kind === ToolResultEntry.kind,
         );
@@ -912,12 +1011,29 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       }
 
       const existingSub = await root.commit(
-        (tx) => tx.submissionByRequest(root.id, options.requestId),
+        async (tx) =>
+          (await tx.submissionByRequest(root.id, options.requestId)) ??
+          (await tx.submissionByRequest(
+            root.id,
+            `${options.requestId}:continue`,
+          )),
         BACKGROUND_CONTEXT,
       );
-      if (
-        existingSub &&
-        (existingSub.status === "queued" || existingSub.status === "placed")
+      if (!existingSub) {
+        // Also repairs sessions left with only seeded history by older hosts.
+        // History existing is not evidence that this request was admitted.
+        const content = await uiMessageToPiUserInput(
+          currentUserMessage,
+          options.abortSignal,
+        );
+        submission = await root.submit(
+          { type: "input", content, requestId: options.requestId },
+          context,
+        );
+        minRunEntryId = existingEntriesPage.items.at(-1)?.id ?? 0;
+      } else if (
+        existingSub.status === "queued" ||
+        existingSub.status === "placed"
       ) {
         submission = (await harness.submission(
           existingSub.id,
@@ -1039,6 +1155,10 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       message: finalProjected.message,
       finishReason: "stop",
     };
+  } catch (error) {
+    // Storage failure closes Pi's waiters with SessionFailed. Preserve the
+    // original host error (notably LEASE_LOST) reported before that closure.
+    throw capturedError ?? error;
   } finally {
     if (abortListener && options.abortSignal) {
       options.abortSignal.removeEventListener("abort", abortListener);
