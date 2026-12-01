@@ -22,6 +22,8 @@ Default library limits are 10 steps and 4096 output tokens. The Harness Worker e
 
 ## Recovery and ownership
 
+Use Node 22.13+; Pi Durable uses runtime APIs unavailable in Node 20. CI and container images use Node 22.
+
 - The host step gate is enforced at provider dispatch, including retries. `maxOutputTokens` is forwarded as the provider's `maxTokens`.
 - Interrupted model attempts can retry twice using Pi's durable retry state. A retry may incur another provider charge; it does not make model requests exactly-once.
 - History import commits atomically. On reopen, a missing request admission resubmits the current user input with its original request ID.

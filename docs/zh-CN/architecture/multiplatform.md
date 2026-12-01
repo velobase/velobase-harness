@@ -33,8 +33,8 @@ API/Worker 进程入口迁到 `services`，原 `src/api/index.ts`、`src/workers
 
 ## 运行与验证
 
-全平台开发使用 Node 22.13+（推荐 22 LTS）和固定 pnpm 10.12.1；现有 Web/Server
-Node 20 部署镜像继续保留。
+全平台开发使用 Node 22.13+（推荐 22 LTS）和固定 pnpm 10.12.1。
+Web/server CI 与部署镜像也使用 Node 22。Pi Durable 依赖 `Promise.withResolvers` 等运行时 API，不再支持 Node 20。
 
 ```bash
 pnpm install --frozen-lockfile
