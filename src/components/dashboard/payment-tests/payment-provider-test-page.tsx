@@ -26,7 +26,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type PaymentTestProvider = "STRIPE" | "LEMONSQUEEZY";
+type PaymentTestProvider = "STRIPE" | "LEMONSQUEEZY" | "WAFFO";
 
 type TestResult = {
   action: string;
@@ -83,7 +83,12 @@ export function PaymentProviderTestPage({
   const providerStatus = inventoryQuery.data?.providers.find(
     (item) => item.id === provider,
   );
-  const providerLabel = provider === "STRIPE" ? t("stripe") : t("lemonsqueezy");
+  const providerLabel =
+    provider === "STRIPE"
+      ? t("stripe")
+      : provider === "WAFFO"
+        ? t("waffo")
+        : t("lemonsqueezy");
   const inventoryReady = Boolean(providerStatus);
   const implementationPresent = providerStatus?.implementationPresent === true;
   const providerConfigured = providerStatus?.configured === true;
@@ -465,7 +470,9 @@ export function PaymentProviderTestPage({
             <p className="text-muted-foreground max-w-2xl text-sm">
               {provider === "LEMONSQUEEZY"
                 ? t("lemonsqueezyTestDesc")
-                : t("stripeTestDesc")}
+                : provider === "WAFFO"
+                  ? t("waffoTestDesc")
+                  : t("stripeTestDesc")}
             </p>
           </div>
           <Button
@@ -489,7 +496,9 @@ export function PaymentProviderTestPage({
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>{t("implementationMissing")}</AlertTitle>
             <AlertDescription>
-              {t("lemonsqueezyConfigRequired")}
+              {provider === "WAFFO"
+                ? t("waffoConfigRequired")
+                : t("lemonsqueezyConfigRequired")}
             </AlertDescription>
           </Alert>
         ) : null}

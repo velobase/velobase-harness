@@ -28,7 +28,7 @@ interface CheckoutParams {
   productId: string;
   successUrl: string;
   cancelUrl: string;
-  gateway?: "STRIPE" | "NOWPAYMENTS" | "LEMONSQUEEZY";
+  gateway?: "STRIPE" | "NOWPAYMENTS" | "LEMONSQUEEZY" | "WAFFO";
   cryptoCurrency?: string;
   quantity?: number;
   // 业务元信息（例如下载付费墙的 videoId/source），仅存入 payment.extra，在履约阶段使用
@@ -493,7 +493,11 @@ export async function checkout({
   // =====================================================================
   const productPricing = await (async () => {
     // Crypto always uses USD (product.price)
-    if (gateway === "NOWPAYMENTS" || gateway === "LEMONSQUEEZY") {
+    if (
+      gateway === "NOWPAYMENTS" ||
+      gateway === "LEMONSQUEEZY" ||
+      gateway === "WAFFO"
+    ) {
       return {
         currency: "usd",
         amount: product.price,
@@ -538,6 +542,15 @@ export async function checkout({
   let stripeCustomerId: string | undefined;
   if (gateway === "STRIPE") {
     stripeCustomerId = await getOrCreateStripeCustomer(userId);
+  }
+
+  let waffoBuyerEmail: string | undefined;
+  if (gateway === "WAFFO") {
+    const buyer = await db.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    waffoBuyerEmail = buyer?.email ?? undefined;
   }
 
   let order: Awaited<ReturnType<typeof createOrder>>;
@@ -733,6 +746,7 @@ export async function checkout({
       SuccessURL: successUrl,
       CancelURL: cancelUrl,
       ...(stripeCustomerId ? { stripeCustomerId } : {}),
+      ...(waffoBuyerEmail ? { buyerEmail: waffoBuyerEmail } : {}),
       ...(finalMetadata ? { metadata: finalMetadata } : {}),
     },
   };
@@ -810,8 +824,13 @@ export async function checkout({
     baseExtra.lemonsqueezy !== null
       ? (baseExtra.lemonsqueezy as Record<string, unknown>)
       : {};
+  const waffoExtra =
+    typeof baseExtra.waffo === "object" && baseExtra.waffo !== null
+      ? (baseExtra.waffo as Record<string, unknown>)
+      : {};
 
   const nextExtra: Record<string, unknown> = { ...baseExtra };
+  delete nextExtra.buyerEmail;
 
   if (stripeCustomerId) {
     nextExtra.stripeCustomerId = stripeCustomerId;
@@ -832,6 +851,12 @@ export async function checkout({
         ...lemonSqueezyExtra,
         ...(session.providerExtra ?? {}),
         checkoutId: session.checkoutSessionId,
+      };
+    } else if (gateway === "WAFFO") {
+      nextExtra.waffo = {
+        ...waffoExtra,
+        ...(session.providerExtra ?? {}),
+        sessionId: session.checkoutSessionId,
       };
     }
   }

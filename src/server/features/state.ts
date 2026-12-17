@@ -58,7 +58,7 @@ export async function getFeatureStates() {
       "OPENROUTER_API_KEY / SUPPORT_AUTOMATION_MODE",
     ];
   if (
-    !["stripe", "lemonsqueezy", "nowpayments"].some(
+    !["stripe", "lemonsqueezy", "waffo", "nowpayments"].some(
       (id) => getModuleState(id)?.enabled,
     )
   )

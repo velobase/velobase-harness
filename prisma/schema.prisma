@@ -25,6 +25,7 @@ enum UserPaymentGatewayPreference {
   LEMONSQUEEZY
   TELEGRAM_STARS
   NOWPAYMENTS
+  WAFFO
 }
 
 enum BlockReason {
