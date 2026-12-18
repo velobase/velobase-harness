@@ -15,15 +15,25 @@ import {
   addMonths,
 } from "@/server/membership/fulfillment-plan";
 
+export interface SubscriptionRenewalInput {
+  gateway: string;
+  gatewaySubscriptionId: string;
+  invoiceId: string;
+  periodStart: Date;
+  periodEnd: Date;
+  amountPaid: number;
+  currency: string;
+}
+
 /** The complete example explicitly selects a credit consumer. The independent subscription
  * package records period delivery without importing this host's credits, stats or event bus. */
-export async function fulfillStripeSubscriptionRenewal(
-  invoice: StripePaidSubscriptionInvoice,
+export async function fulfillSubscriptionRenewal(
+  renewal: SubscriptionRenewalInput,
 ) {
   const subscription = await db.userSubscription.findFirst({
     where: {
-      gateway: { equals: "STRIPE", mode: "insensitive" },
-      gatewaySubscriptionId: invoice.gatewaySubscriptionId,
+      gateway: { equals: renewal.gateway, mode: "insensitive" },
+      gatewaySubscriptionId: renewal.gatewaySubscriptionId,
       deletedAt: null,
     },
   });
@@ -34,7 +44,7 @@ export async function fulfillStripeSubscriptionRenewal(
     );
   const record = await subscriptionDeliveries.settle(
     {
-      key: `sub_renewal_${subscription.id}_${invoice.invoiceId}`,
+      key: `sub_renewal_${subscription.id}_${renewal.invoiceId}`,
       userId: subscription.userId,
       subscriptionId: subscription.id,
     },
@@ -47,10 +57,10 @@ export async function fulfillStripeSubscriptionRenewal(
       const credits = plan.creditsPerPeriod ?? plan.creditsPerMonth ?? 0;
       const cycle = await prepareDeliveryCycle(tx, {
         subscriptionId: subscription.id,
-        uniqueKey: `sub_renewal_${subscription.id}_${invoice.invoiceId}`,
+        uniqueKey: `sub_renewal_${subscription.id}_${renewal.invoiceId}`,
         type: "REGULAR",
-        startsAt: invoice.periodStart,
-        expiresAt: invoice.periodEnd,
+        startsAt: renewal.periodStart,
+        expiresAt: renewal.periodEnd,
       });
       // Only superseded periods close. An old invoice cannot close a later paid period or clear cancellation.
       await tx.userSubscriptionCycle.updateMany({
@@ -73,9 +83,9 @@ export async function fulfillStripeSubscriptionRenewal(
           cycleNumber: cycle.sequenceNumber,
           trial: false,
           hasCredits: credits > 0,
-          amountCents: invoice.amountPaid,
-          currency: invoice.currency,
-          invoiceId: invoice.invoiceId,
+          amountCents: renewal.amountPaid,
+          currency: renewal.currency,
+          invoiceId: renewal.invoiceId,
           productSnapshot: jsonValueSchema.parse(current.planSnapshot),
         },
         effects:
@@ -83,7 +93,7 @@ export async function fulfillStripeSubscriptionRenewal(
             ? [
                 creditEffect({
                   userId: subscription.userId,
-                  key: `subscription_renewal_${subscription.id}_${invoice.invoiceId}`,
+                  key: `subscription_renewal_${subscription.id}_${renewal.invoiceId}`,
                   amount: credits,
                   referenceId: subscription.id,
                   description: "Subscription Credits (renewal first month)",
@@ -117,14 +127,28 @@ export async function fulfillStripeSubscriptionRenewal(
     cycleId: record.plan.cycleId,
   });
   await appEvents.emit("subscription:renewed", {
-    invoiceId: invoice.invoiceId,
+    invoiceId: renewal.invoiceId,
     subscriptionId: subscription.id,
     userId: subscription.userId,
     cycleNumber: period.cycleNumber,
-    amountCents: invoice.amountPaid,
-    currency: invoice.currency,
+    amountCents: renewal.amountPaid,
+    currency: renewal.currency,
     periodStart: new Date(period.startsAt),
     periodEnd: new Date(period.expiresAt),
   });
   return { subscription, period, record };
+}
+
+export async function fulfillStripeSubscriptionRenewal(
+  invoice: StripePaidSubscriptionInvoice,
+) {
+  return fulfillSubscriptionRenewal({
+    gateway: "STRIPE",
+    gatewaySubscriptionId: invoice.gatewaySubscriptionId,
+    invoiceId: invoice.invoiceId,
+    periodStart: invoice.periodStart,
+    periodEnd: invoice.periodEnd,
+    amountPaid: invoice.amountPaid,
+    currency: invoice.currency,
+  });
 }

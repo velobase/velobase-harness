@@ -264,6 +264,7 @@ export const accountRouter = createTRPCRouter({
           "LEMONSQUEEZY",
           "TELEGRAM_STARS",
           "NOWPAYMENTS",
+          "WAFFO",
         ]),
       }),
     )

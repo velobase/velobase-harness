@@ -137,7 +137,7 @@ export const env = createEnv({
       .transform((value) => value === "1"),
     // Force payment gateway for testing (bypasses default Stripe routing)
     FORCE_PAYMENT_GATEWAY: z
-      .enum(["STRIPE", "NOWPAYMENTS", "LEMONSQUEEZY"])
+      .enum(["STRIPE", "NOWPAYMENTS", "LEMONSQUEEZY", "WAFFO"])
       .optional(),
     LEMONSQUEEZY_API_KEY: z.string().optional(),
     LEMONSQUEEZY_STORE_ID: z.string().optional(),
@@ -148,6 +148,13 @@ export const env = createEnv({
       .transform((val) => (val == null ? undefined : val === "true")),
     LEMONSQUEEZY_TEST_VARIANT_ID: z.string().optional(),
     LEMONSQUEEZY_TEST_SUBSCRIPTION_VARIANT_ID: z.string().optional(),
+    WAFFO_MERCHANT_ID: z.string().optional(),
+    WAFFO_PRIVATE_KEY: z.string().optional(),
+    WAFFO_STORE_ID: z.string().optional(),
+    WAFFO_ENVIRONMENT: z.enum(["test", "prod"]).optional(),
+    WAFFO_WEBHOOK_PUBLIC_KEY: z.string().optional(),
+    WAFFO_TEST_PRODUCT_ID: z.string().optional(),
+    WAFFO_TEST_SUBSCRIPTION_PRODUCT_ID: z.string().optional(),
     NOWPAYMENTS_API_KEY: z.string().optional(),
     NOWPAYMENTS_IPN_SECRET: z.string().optional(),
     NOWPAYMENTS_PAY_CURRENCY: z.string().optional().default("usdttrc20"),
@@ -240,6 +247,7 @@ export const env = createEnv({
     STRIPE_MODE: z.enum(["off", "auto", "on"]).optional(),
     NOWPAYMENTS_MODE: z.enum(["off", "auto", "on"]).optional(),
     LEMONSQUEEZY_MODE: z.enum(["off", "auto", "on"]).optional(),
+    WAFFO_MODE: z.enum(["off", "auto", "on"]).optional(),
     PAYMENT_RECONCILIATION_MODE: z.enum(["off", "auto", "on"]).optional(),
     AFFILIATE_MODE: z.enum(["off", "auto", "on"]).optional(),
     TOUCH_MODE: z.enum(["off", "auto", "on"]).optional(),
@@ -375,6 +383,14 @@ export const env = createEnv({
     LEMONSQUEEZY_TEST_VARIANT_ID: process.env.LEMONSQUEEZY_TEST_VARIANT_ID,
     LEMONSQUEEZY_TEST_SUBSCRIPTION_VARIANT_ID:
       process.env.LEMONSQUEEZY_TEST_SUBSCRIPTION_VARIANT_ID,
+    WAFFO_MERCHANT_ID: process.env.WAFFO_MERCHANT_ID,
+    WAFFO_PRIVATE_KEY: process.env.WAFFO_PRIVATE_KEY,
+    WAFFO_STORE_ID: process.env.WAFFO_STORE_ID,
+    WAFFO_ENVIRONMENT: process.env.WAFFO_ENVIRONMENT,
+    WAFFO_WEBHOOK_PUBLIC_KEY: process.env.WAFFO_WEBHOOK_PUBLIC_KEY,
+    WAFFO_TEST_PRODUCT_ID: process.env.WAFFO_TEST_PRODUCT_ID,
+    WAFFO_TEST_SUBSCRIPTION_PRODUCT_ID:
+      process.env.WAFFO_TEST_SUBSCRIPTION_PRODUCT_ID,
     NOWPAYMENTS_API_KEY: process.env.NOWPAYMENTS_API_KEY,
     NOWPAYMENTS_IPN_SECRET: process.env.NOWPAYMENTS_IPN_SECRET,
     NOWPAYMENTS_PAY_CURRENCY: process.env.NOWPAYMENTS_PAY_CURRENCY,
@@ -434,6 +450,7 @@ export const env = createEnv({
     STRIPE_MODE: process.env.STRIPE_MODE,
     NOWPAYMENTS_MODE: process.env.NOWPAYMENTS_MODE,
     LEMONSQUEEZY_MODE: process.env.LEMONSQUEEZY_MODE,
+    WAFFO_MODE: process.env.WAFFO_MODE,
     PAYMENT_RECONCILIATION_MODE: process.env.PAYMENT_RECONCILIATION_MODE,
     AFFILIATE_MODE: process.env.AFFILIATE_MODE,
     TOUCH_MODE: process.env.TOUCH_MODE,

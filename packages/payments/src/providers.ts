@@ -1,7 +1,7 @@
 import { gatewaySchema } from "./index";
 // Provider contracts have no database, SDK or business-module imports.
 
-export type PaymentGateway = "STRIPE" | "NOWPAYMENTS" | "LEMONSQUEEZY";
+export type PaymentGateway = "STRIPE" | "NOWPAYMENTS" | "LEMONSQUEEZY" | "WAFFO";
 
 export type PaymentStatus =
   | "PENDING"
@@ -19,6 +19,7 @@ export interface CreatePaymentResult {
    * Optional provider-specific checkout/session identifier.
    * For Stripe this is the Checkout Session ID (cs_...).
    * For LemonSqueezy this is the Checkout ID.
+   * For Waffo this is the Checkout Session ID (cs_...).
    */
   checkoutSessionId?: string;
 }

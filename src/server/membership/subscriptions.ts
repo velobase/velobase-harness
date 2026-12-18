@@ -16,6 +16,7 @@ import { createStripeSubscriptionProvider } from "@velobase/subscriptions-stripe
 import { db } from "@/server/db";
 import { isFeatureEnabled } from "@/server/features/state";
 import { getStripe } from "@/server/order/services/stripe/client";
+import { waffoSubscriptionProvider } from "@/server/order/providers/waffo";
 import { appEvents } from "@/server/events/bus";
 
 type StoredSubscription = Omit<UserSubscription, "planSnapshot"> & {
@@ -184,7 +185,9 @@ export const subscriptions = createSubscriptions({
   isEnabled: () => isFeatureEnabled("subscriptions"),
   isManualGateway: (gateway) => gateway.toUpperCase() === "NOWPAYMENTS",
   provider(gateway) {
-    if (gateway.toUpperCase() === "STRIPE") return stripe;
+    const upper = gateway.toUpperCase();
+    if (upper === "STRIPE") return stripe;
+    if (upper === "WAFFO") return waffoSubscriptionProvider;
     throw new SubscriptionsError(
       "UNAVAILABLE",
       "No subscription lifecycle adapter is selected for this provider",

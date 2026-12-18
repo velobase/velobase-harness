@@ -10,7 +10,10 @@ import {
 } from "@/lib/lark";
 import type { PaymentWebhookResult } from "../providers/types";
 import { normalizeStripePaidSubscriptionInvoice } from "@velobase/subscriptions-stripe";
-import { fulfillStripeSubscriptionRenewal } from "@/server/membership/renewal";
+import {
+  fulfillStripeSubscriptionRenewal,
+  fulfillSubscriptionRenewal,
+} from "@/server/membership/renewal";
 import { NEW_USER_UNLOCK_OFFER } from "@/server/offers/constants";
 import { consumeNewUserUnlockOffer } from "@/server/offers/services/consume-new-user-unlock-offer";
 import type { NormalizedSubscriptionWebhookData } from "../providers/types";
@@ -868,6 +871,95 @@ export async function handleSubscriptionWebhook(providerName: string, req: Reque
       "Routing Stripe subscription renewal webhook"
     );
     return handleStripeSubscriptionRenewal(maybePaymentResult);
+    }
+  }
+
+  // Waffo subscription renewals:
+  // - `subscription.renewed` carries currentPeriodStart/currentPeriodEnd and extends the subscription cycle + credits.
+  // - `subscription.payment_succeeded` (periodNumber > 1) is a pure charge event and records renewal cashflow.
+  if (
+    providerName.toUpperCase() === "WAFFO" &&
+    typeof maybePaymentResult.getSubscriptionPeriod === "function" &&
+    maybePaymentResult.getStatus() === "SUCCEEDED" &&
+    maybePaymentResult.getSubscriptionPeriod() > 1
+  ) {
+    const raw = (maybePaymentResult.getRawData() ?? null) as {
+      eventType?: string;
+      eventId?: string;
+      timestamp?: string;
+      data?: {
+        orderId?: string;
+        currentPeriodStart?: string;
+        currentPeriodEnd?: string;
+        paymentId?: string;
+        paymentTimestamp?: string;
+      };
+    } | null;
+    const gatewaySubId = maybePaymentResult.getGatewaySubscriptionId();
+    const txnId = maybePaymentResult.getGatewayTransactionId();
+
+    if (raw?.eventType === "subscription.renewed" && gatewaySubId && txnId) {
+      const startTs = raw.data?.currentPeriodStart
+        ? Date.parse(raw.data.currentPeriodStart)
+        : Number.NaN;
+      const endTs = raw.data?.currentPeriodEnd
+        ? Date.parse(raw.data.currentPeriodEnd)
+        : Number.NaN;
+      if (Number.isFinite(startTs) && Number.isFinite(endTs) && endTs > startTs) {
+        try {
+          await fulfillSubscriptionRenewal({
+            gateway: "WAFFO",
+            gatewaySubscriptionId: gatewaySubId,
+            invoiceId: txnId,
+            periodStart: new Date(startTs),
+            periodEnd: new Date(endTs),
+            amountPaid: maybePaymentResult.getAmount() ?? 0,
+            currency: maybePaymentResult.getCurrency() ?? "usd",
+          });
+        } catch (error) {
+          logger.error(
+            { error, gatewaySubscriptionId: gatewaySubId, transactionId: txnId },
+            "Waffo renewal fulfillment failed",
+          );
+          throw new WebhookFulfillmentError(error);
+        }
+        return result.getData();
+      }
+    }
+
+    if (raw?.eventType === "subscription.payment_succeeded" && gatewaySubId && txnId) {
+      try {
+        const sub = await db.userSubscription.findFirst({
+          where: {
+            gatewaySubscriptionId: gatewaySubId,
+            gateway: { equals: "WAFFO", mode: "insensitive" },
+            deletedAt: null,
+          },
+          select: { userId: true },
+        });
+        const occurredAt =
+          inferOccurredAtFromIsoFields({
+            paidAt: raw.data?.paymentTimestamp ?? raw.timestamp,
+          }) ?? new Date();
+        await recordPaymentTransaction({
+          userId: sub?.userId ?? null,
+          gateway: "WAFFO",
+          externalId: txnId,
+          kind: "SUBSCRIPTION_RENEWAL_CHARGE",
+          amountCents: maybePaymentResult.getAmount() ?? 0,
+          currency: maybePaymentResult.getCurrency() ?? "usd",
+          occurredAt,
+          gatewaySubscriptionId: gatewaySubId,
+          sourceEventId: raw.eventId ?? null,
+          sourceEventType: raw.eventType,
+        });
+      } catch (err) {
+        logger.warn(
+          { err, gatewaySubscriptionId: gatewaySubId, transactionId: txnId },
+          "Failed to record Waffo subscription renewal transaction (ignored)",
+        );
+      }
+      return result.getData();
     }
   }
 

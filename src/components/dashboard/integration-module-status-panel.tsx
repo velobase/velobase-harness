@@ -34,6 +34,7 @@ type ModuleCategory = "analytics" | "messaging" | "payment" | "llm";
 type TestKey =
   | "payment:STRIPE"
   | "payment:LEMONSQUEEZY"
+  | "payment:WAFFO"
   | "llm:velobase-gateway"
   | "llm:wavespeed";
 
@@ -71,6 +72,7 @@ const iconByCategory = {
 const iconByModule: Record<string, typeof Puzzle> = {
   stripe: CreditCard,
   lemonsqueezy: Receipt,
+  waffo: Receipt,
   nowpayments: CreditCard,
   "velobase-gateway": BotMessageSquare,
   wavespeed: ImageIcon,
@@ -242,6 +244,10 @@ function ModuleDialogBody({ module }: { module: ModuleStatusItem }) {
 
   if (module.testKey === "payment:LEMONSQUEEZY") {
     return <PaymentProviderTestPage provider="LEMONSQUEEZY" />;
+  }
+
+  if (module.testKey === "payment:WAFFO") {
+    return <PaymentProviderTestPage provider="WAFFO" />;
   }
 
   if (module.testKey === "llm:velobase-gateway") {

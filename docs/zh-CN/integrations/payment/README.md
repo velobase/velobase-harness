@@ -6,6 +6,7 @@
 
 - Stripe：银行卡支付和订阅。
 - LemonSqueezy：可选托管 Checkout 支付和订阅。
+- [Waffo Pancake](https://waffo.ai/)：可选全球商户代理（Merchant of Record）托管 Checkout 支付与订阅，适合暂未注册海外公司实体的独立开发者直接收款（[费率说明](https://docs.waffo.ai/mor/fees)）。
 - NowPayments：可选加密货币支付。
 
 ## 本地积分计费
@@ -36,6 +37,11 @@
 - `LEMONSQUEEZY_API_KEY`
 - `LEMONSQUEEZY_STORE_ID`
 - `LEMONSQUEEZY_WEBHOOK_SECRET`
+- `WAFFO_MERCHANT_ID`
+- `WAFFO_PRIVATE_KEY`
+- `WAFFO_STORE_ID`（可选；配置后在 webhook 中强制校验 `event.storeId`）
+- `WAFFO_ENVIRONMENT`（可选；`test` 或 `prod`，默认生产为 `prod`，其余环境为 `test`）
+- `WAFFO_WEBHOOK_PUBLIC_KEY`（可选；用于本地 `pancake listen` CLI 会话的 PEM 公钥覆盖，不填则使用 SDK 内置对应环境的 Waffo 平台公钥）
 - `NOWPAYMENTS_API_KEY`
 - `NOWPAYMENTS_IPN_SECRET`
 
@@ -45,6 +51,7 @@
 
 - `STRIPE_MODE=auto|off|on` 控制 Stripe provider 注册、webhook 处理和 Stripe 归属 workers。
 - `LEMONSQUEEZY_MODE=auto|off|on` 控制 LemonSqueezy provider 注册和 webhook 处理。
+- `WAFFO_MODE=auto|off|on` 控制 Waffo provider 注册、Checkout/主动确认、订阅取消以及 `/api/webhooks/waffo` webhook 处理。
 - `NOWPAYMENTS_MODE=auto|off|on` 控制 NowPayments provider 注册、webhook 处理和 NowPayments 归属 workers。
 - `PAYMENT_RECONCILIATION_MODE=auto|off|on` 控制支付对账报表；`auto` 当前要求 Stripe 或 NowPayments 之一启用，并且 Lark 启用。
 
@@ -75,6 +82,7 @@ Payment 归属的 worker 从 `src/workers/integrations/payment.ts` 注册。
 
 - Stripe 模块配置就绪后会变绿，点击后打开测试弹窗，覆盖 checkout creation、payment confirmation polling、order/payment listing、balance checks、subscription status 和 saved-card checks。
 - LemonSqueezy 模块配置就绪后会变绿，点击后打开同一套支付测试弹窗，可创建 LemonSqueezy Checkout 并查询共享支付记录。若产品 metadata 没有 LemonSqueezy variant ID，本地测试可使用 `LEMONSQUEEZY_TEST_VARIANT_ID` 和 `LEMONSQUEEZY_TEST_SUBSCRIPTION_VARIANT_ID` 作为兜底。
+- Waffo 模块配置就绪后会变绿，点击后打开同一套支付测试弹窗，可创建 Waffo 托管 Checkout、轮询 GraphQL 支付确认状态并查询共享支付记录。在产品 metadata 中配置 `waffoProductId` 或 `waffo.productId`（`PROD_xxx`），非生产本地测试可使用 `WAFFO_TEST_PRODUCT_ID` 和 `WAFFO_TEST_SUBSCRIPTION_PRODUCT_ID` 作为兜底；Waffo HTTP webhook 地址为 `/api/webhooks/waffo`。
 
 支付变更需测试：
 

@@ -42,6 +42,8 @@ const lemonSqueezyEnvKeys = [
   "LEMONSQUEEZY_WEBHOOK_SECRET",
 ];
 
+const waffoEnvKeys = ["WAFFO_MERCHANT_ID", "WAFFO_PRIVATE_KEY"];
+
 export const integrationDiagnosticsRouter = createTRPCRouter({
   moduleStatusInventory: adminProcedure.query(() => {
     const posthogState = getModuleState("posthog");
@@ -50,6 +52,7 @@ export const integrationDiagnosticsRouter = createTRPCRouter({
     const telegramState = getModuleState("telegram");
     const stripeState = getModuleState("stripe");
     const lemonSqueezyState = getModuleState("lemonsqueezy");
+    const waffoState = getModuleState("waffo");
     const nowpaymentsState = getModuleState("nowpayments");
     const aiChatState = getModuleState("ai-chat");
     const imageGenerationState = getModuleState("image-generation");
@@ -127,6 +130,17 @@ export const integrationDiagnosticsRouter = createTRPCRouter({
           testKey: "payment:LEMONSQUEEZY",
           config: envStatus(lemonSqueezyEnvKeys),
           missingEnv: lemonSqueezyState?.missingEnv ?? [],
+        },
+        {
+          id: "waffo",
+          label: "Waffo",
+          category: "payment",
+          enabled: waffoState?.enabled ?? false,
+          configured: waffoState?.configured ?? false,
+          implementationPresent: true,
+          testKey: "payment:WAFFO",
+          config: envStatus(waffoEnvKeys),
+          missingEnv: waffoState?.missingEnv ?? [],
         },
         {
           id: "nowpayments",
@@ -236,6 +250,7 @@ export const integrationDiagnosticsRouter = createTRPCRouter({
   paymentTestInventory: adminProcedure.query(() => {
     const stripeState = getModuleState("stripe");
     const lemonSqueezyState = getModuleState("lemonsqueezy");
+    const waffoState = getModuleState("waffo");
     const nowpaymentsState = getModuleState("nowpayments");
 
     return {
@@ -263,6 +278,17 @@ export const integrationDiagnosticsRouter = createTRPCRouter({
           config: envStatus(lemonSqueezyEnvKeys),
           missingEnv: lemonSqueezyState?.missingEnv ?? [],
           removedInCurrentBranch: false,
+        },
+        {
+          id: "WAFFO" as const,
+          moduleId: "waffo",
+          label: "Waffo",
+          enabled: MODULES.integrations.payment.waffo.enabled,
+          configured: waffoState?.configured ?? false,
+          implementationPresent: true,
+          testPath: null,
+          config: envStatus(waffoEnvKeys),
+          missingEnv: waffoState?.missingEnv ?? [],
         },
         {
           id: "NOWPAYMENTS" as const,

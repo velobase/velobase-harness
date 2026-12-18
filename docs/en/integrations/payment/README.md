@@ -10,6 +10,7 @@ Supported providers:
 
 - Stripe for card payments and subscriptions.
 - LemonSqueezy for optional hosted checkout payments and subscriptions.
+- [Waffo Pancake](https://waffo.ai/) for optional global Merchant of Record hosted checkout payments and subscriptions (for indie builders selling software globally without registering a local company entity; [pricing & fees](https://docs.waffo.ai/mor/fees)).
 - NowPayments for optional crypto payments.
 
 ## Local credit billing
@@ -40,6 +41,11 @@ Common environment variables:
 - `LEMONSQUEEZY_API_KEY`
 - `LEMONSQUEEZY_STORE_ID`
 - `LEMONSQUEEZY_WEBHOOK_SECRET`
+- `WAFFO_MERCHANT_ID`
+- `WAFFO_PRIVATE_KEY`
+- `WAFFO_STORE_ID` (optional; enforces `event.storeId` matching on webhooks)
+- `WAFFO_ENVIRONMENT` (optional; `test` or `prod`, defaults to `prod` in production and `test` otherwise)
+- `WAFFO_WEBHOOK_PUBLIC_KEY` (optional PEM override for local `pancake listen` CLI sessions; defaults to the built-in Waffo platform public key for `WAFFO_ENVIRONMENT`)
 - `NOWPAYMENTS_API_KEY`
 - `NOWPAYMENTS_IPN_SECRET`
 
@@ -49,6 +55,7 @@ Module modes:
 
 - `STRIPE_MODE=auto|off|on` controls Stripe provider registration, webhook handling, and Stripe-owned workers.
 - `LEMONSQUEEZY_MODE=auto|off|on` controls LemonSqueezy provider registration and webhook handling.
+- `WAFFO_MODE=auto|off|on` controls Waffo provider registration, checkout/confirmation, subscription cancellation, and `/api/webhooks/waffo` webhook handling.
 - `NOWPAYMENTS_MODE=auto|off|on` controls NowPayments provider registration, webhook handling, and NowPayments-owned workers.
 - `PAYMENT_RECONCILIATION_MODE=auto|off|on` controls payment reconciliation reports. `auto` currently requires Stripe or NowPayments plus Lark.
 
@@ -79,6 +86,7 @@ Admin payment diagnostics are exposed from the `/dashboard` module status panel:
 
 - A configured Stripe module turns green and opens a test dialog for checkout creation, payment confirmation polling, order/payment listing, balance checks, subscription status, and saved-card checks.
 - A configured LemonSqueezy module turns green and opens the same payment test dialog for LemonSqueezy checkout creation and shared payment record checks. Local tests can use `LEMONSQUEEZY_TEST_VARIANT_ID` and `LEMONSQUEEZY_TEST_SUBSCRIPTION_VARIANT_ID` when product metadata does not contain LemonSqueezy variant IDs.
+- A configured Waffo module turns green and opens the same payment test dialog for Waffo hosted checkout creation, active GraphQL payment confirmation polling, and shared payment record checks. Attach Waffo product IDs (`PROD_xxx`) via product metadata (`waffoProductId` or `waffo.productId`), or set `WAFFO_TEST_PRODUCT_ID` and `WAFFO_TEST_SUBSCRIPTION_PRODUCT_ID` for non-production local tests. Point your Waffo HTTP webhook at `/api/webhooks/waffo`.
 
 For payment changes, test:
 

@@ -22,6 +22,7 @@ const featureById = new Map<string, { dependencies: readonly string[] }>(
 const businessFeatureForModule: Record<string, string | undefined> = {
   stripe: "payments",
   lemonsqueezy: "payments",
+  waffo: "payments",
   nowpayments: "payments",
   "payment-reconciliation": "payments",
   posthog: "attribution",
@@ -119,6 +120,13 @@ export const MODULE_DEFINITIONS = [
       "LEMONSQUEEZY_STORE_ID",
       "LEMONSQUEEZY_WEBHOOK_SECRET",
     ],
+  },
+  {
+    id: "waffo",
+    kind: "integration",
+    label: "Waffo",
+    modeEnv: "WAFFO_MODE",
+    config: ["WAFFO_MERCHANT_ID", "WAFFO_PRIVATE_KEY"],
   },
   {
     id: "nowpayments",
@@ -276,6 +284,7 @@ const MODULE_ENV = {
   TELEGRAM_MODE: env.TELEGRAM_MODE,
   STRIPE_MODE: env.STRIPE_MODE,
   LEMONSQUEEZY_MODE: env.LEMONSQUEEZY_MODE,
+  WAFFO_MODE: env.WAFFO_MODE,
   NOWPAYMENTS_MODE: env.NOWPAYMENTS_MODE,
   PAYMENT_RECONCILIATION_MODE: env.PAYMENT_RECONCILIATION_MODE,
   AFFILIATE_MODE: env.AFFILIATE_MODE,
@@ -301,6 +310,8 @@ const MODULE_ENV = {
   LEMONSQUEEZY_API_KEY: env.LEMONSQUEEZY_API_KEY,
   LEMONSQUEEZY_STORE_ID: env.LEMONSQUEEZY_STORE_ID,
   LEMONSQUEEZY_WEBHOOK_SECRET: env.LEMONSQUEEZY_WEBHOOK_SECRET,
+  WAFFO_MERCHANT_ID: env.WAFFO_MERCHANT_ID,
+  WAFFO_PRIVATE_KEY: env.WAFFO_PRIVATE_KEY,
   NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY,
   NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET,
   ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
@@ -347,6 +358,9 @@ export const MODULES = {
       },
       lemonsqueezy: {
         enabled: isModuleEnabled("lemonsqueezy"),
+      },
+      waffo: {
+        enabled: isModuleEnabled("waffo"),
       },
       nowpayments: {
         enabled: isModuleEnabled("nowpayments"),

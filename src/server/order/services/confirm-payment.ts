@@ -28,6 +28,17 @@ function getNowPaymentsPaymentId(extra: unknown): string | undefined {
     : undefined;
 }
 
+function getWaffoMerchantExternalId(extra: unknown): string | undefined {
+  if (!extra || typeof extra !== "object") return undefined;
+  const waffoObj = (extra as { waffo?: unknown }).waffo;
+  if (!waffoObj || typeof waffoObj !== "object") return undefined;
+  const externalId = (waffoObj as { merchantExternalId?: unknown })
+    .merchantExternalId;
+  return typeof externalId === "string" && externalId.length > 0
+    ? externalId
+    : undefined;
+}
+
 /**
  * Confirm Stripe payment status by querying Stripe directly (handles webhook delays).
  *
@@ -91,7 +102,8 @@ export async function confirmPaymentById(
   if (
     gateway !== "STRIPE" &&
     gateway !== "NOWPAYMENTS" &&
-    gateway !== "LEMONSQUEEZY"
+    gateway !== "LEMONSQUEEZY" &&
+    gateway !== "WAFFO"
   ) {
     return {
       status: payment.status === "FAILED" ? "FAILED" : "PENDING",
@@ -112,6 +124,8 @@ export async function confirmPaymentById(
   } else if (gateway === "NOWPAYMENTS") {
     // NowPayments uses payment_id as both checkoutSessionId and gatewayTransactionId
     checkoutSessionId = getNowPaymentsPaymentId(payment.extra) ?? gatewayTxnId;
+  } else if (gateway === "WAFFO") {
+    checkoutSessionId = getWaffoMerchantExternalId(payment.extra) ?? payment.id;
   }
 
   const provider = getProvider(gateway);
