@@ -428,6 +428,17 @@ if (pgTestUrl) {
       assert.equal(attempt2.finishReason, "stop");
       assert.equal(faux.state.callCount, 2);
       assert.equal(attempt2.message.parts.length, 2);
+      assert.deepEqual(attempt2.message.parts[0], {
+        type: "dynamic-tool",
+        toolName: "generate_image",
+        toolCallId: "call-pg-1",
+        state: "output-available",
+        input: { prompt: "Aurora" },
+        output: {
+          success: true,
+          image_url: "https://example.com/aurora.png",
+        },
+      });
       assert.deepEqual(attempt2.message.parts[1], {
         type: "text",
         text: "Aurora image is ready.",
