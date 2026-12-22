@@ -237,9 +237,9 @@ function parseToolResultDetails(result: ToolResultMessage): unknown {
 
 function extractErrorText(
   result: ToolResultMessage,
-  entry: EntryRecord,
+  entry?: EntryRecord,
 ): string {
-  const data = entry.data as
+  const data = entry?.data as
     | { diagnostics?: Array<{ message?: string; code?: string }> }
     | undefined;
   const diag = data?.diagnostics?.find((d) => d.message || d.code);
@@ -279,6 +279,18 @@ export function projectDurableRunToUIMessage<M extends UIMessage>(
     }
   }
 
+  // A resumed host records the finished tool result as a context edit.
+  // Project it in the original slot, even on a later read without a UI snapshot.
+  const reconciled = new Map<EntryId, ToolResultMessage>();
+  for (const entry of entries) {
+    if (entry.id <= minEntryId || entry.kind !== "app.tool-reconcile") continue;
+    for (const edit of entry.edits ?? []) {
+      if (edit.action !== "replace" || edit.target <= minEntryId) continue;
+      const result = edit.messages[0];
+      if (result?.role === "toolResult") reconciled.set(edit.target, result);
+    }
+  }
+
   for (const entry of entries) {
     if (entry.id <= minEntryId) continue;
     if (entry.kind === AssistantEntry.kind) {
@@ -315,8 +327,14 @@ export function projectDurableRunToUIMessage<M extends UIMessage>(
         }
       }
     } else if (entry.kind === ToolResultEntry.kind) {
-      const res = entry.model?.[0] as ToolResultMessage | undefined;
-      if (!res || res.role !== "toolResult") continue;
+      const original = entry.model?.[0];
+      if (original?.role !== "toolResult") continue;
+      const replacement = reconciled.get(entry.id);
+      const res =
+        replacement?.toolCallId === original.toolCallId &&
+        replacement.toolName === original.toolName
+          ? replacement
+          : original;
       const existingIdx = toolIndexByCallId.get(res.toolCallId);
       const existingInput =
         existingIdx !== undefined && parts[existingIdx]?.type === "dynamic-tool"
@@ -329,7 +347,10 @@ export function projectDurableRunToUIMessage<M extends UIMessage>(
           toolCallId: res.toolCallId,
           state: "output-error",
           input: existingInput,
-          errorText: extractErrorText(res, entry),
+          errorText: extractErrorText(
+            res,
+            res === original ? entry : undefined,
+          ),
         });
       } else {
         upsertToolPart({
