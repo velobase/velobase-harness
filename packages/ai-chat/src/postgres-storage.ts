@@ -243,7 +243,6 @@ export async function applyPostgresMigrations(
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
-      byKey.delete(key);
       throw error;
     } finally {
       client.release();
@@ -251,7 +250,14 @@ export async function applyPostgresMigrations(
   })();
 
   byKey.set(key, task);
-  return task;
+  try {
+    await task;
+  } catch (error) {
+    // Acquiring a client can fail before the transaction even starts.
+    // Keep successful initialization shared, but let the next caller retry.
+    byKey.delete(key);
+    throw error;
+  }
 }
 
 const scopeColumns = (scope: DocumentRecord["scope"]) => {
