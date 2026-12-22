@@ -62,6 +62,19 @@ describe("chat dispatch guards", () => {
     assert.equal(faux.state.callCount, 0);
   });
 
+  it("should include the answer when storage returns one entry per page", async () => {
+    const { model, faux } = modelFixture();
+    faux.setResponses([fauxAssistantMessage("answer after the user entry")]);
+    const storage = new MemoryStorage();
+    const scan = storage.scanEntries.bind(storage);
+    storage.scanEntries = (query, limit, cursor) =>
+      scan(query, Math.min(limit, 1), cursor);
+    const result = await runDurableChat({ ...chatOptions(model), storage });
+    assert.deepEqual(result.message.parts, [
+      { type: "text", text: "answer after the user entry" },
+    ]);
+  });
+
   it("should pass the output token limit to the provider", async () => {
     const { model, faux } = modelFixture();
     let maxTokens: number | undefined;
@@ -203,6 +216,40 @@ describe(
         assert.equal(effects, 0);
       });
     }
+
+    it("should resume the most recent request beyond the first history page", async () => {
+      const sessionId = randomUUID();
+      const { model, faux } = modelFixture();
+      faux.setResponses([fauxAssistantMessage("current answer")]);
+      const options = chatOptions(model);
+      for (let i = 0; i < 501; i++) {
+        options.messages.unshift(
+          {
+            id: `user-${i + 2}`,
+            role: "user",
+            parts: [{ type: "text", text: "old question" }],
+          },
+          {
+            id: `assistant-${i + 2}`,
+            role: "assistant",
+            parts: [{ type: "text", text: "old answer" }],
+          },
+        );
+      }
+      const first = await runDurableChat({
+        ...options,
+        storage: await open(sessionId),
+      });
+      assert.deepEqual(first.message.parts, [
+        { type: "text", text: "current answer" },
+      ]);
+      const resumed = await runDurableChat({
+        ...options,
+        storage: await open(sessionId),
+      });
+      assert.deepEqual(resumed.message.parts, first.message.parts);
+      assert.equal(faux.state.callCount, 1);
+    });
 
     it("should admit the current input once after history import succeeds but admission fails", async () => {
       const sessionId = randomUUID();

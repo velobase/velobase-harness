@@ -24,6 +24,7 @@ import {
   Harness,
   hook,
   LiveDoc,
+  type Cursor,
   type EntryId,
   type EntryRecord,
   type JsonObject,
@@ -725,17 +726,32 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
         part.state === "output-available" || part.state === "output-error",
     );
 
-    const existingEntriesPage = await root.entries(
-      { order: "ascending" },
-      1000,
-      undefined,
-      BACKGROUND_CONTEXT,
-    );
-
+    // Read newest first: a long imported transcript can put the current
+    // request beyond any fixed first page. Only this turn is needed for
+    // recovery. Return chronological order for tool edits and projection.
+    const readRun = async (minEntryId?: EntryId) => {
+      const entries: EntryRecord[] = [];
+      let cursor: Cursor | undefined;
+      do {
+        const page = await root.entries(
+          { order: "descending", minEntryId },
+          500,
+          cursor,
+          BACKGROUND_CONTEXT,
+        );
+        for (const entry of page.items) {
+          entries.push(entry);
+          if (entry.kind === UserEntry.kind) return entries.reverse();
+        }
+        cursor = page.next;
+      } while (cursor);
+      return entries.reverse();
+    };
+    const existingEntries = await readRun();
     let minRunEntryId = 0;
     let submission;
 
-    if (existingEntriesPage.items.length === 0) {
+    if (existingEntries.length === 0) {
       let seedHistory: ((tx: Tx) => Promise<void>) | undefined;
       // Seed prior branch history into the Pi Durable root conversation
       if (priorMessages.length > 0) {
@@ -941,17 +957,16 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       }
     } else {
       // Existing Pi Durable session in storage: find the user entry of this run
-      const userEntries = existingEntriesPage.items.filter(
+      const runUserEntry = existingEntries.find(
         (e) => e.kind === UserEntry.kind,
       );
-      const runUserEntry = userEntries.at(-1);
       if (runUserEntry) {
         minRunEntryId = runUserEntry.id;
       }
 
       // Reconcile any updated tool results from durable.restore() via ContextEdit
       if (restoredToolParts.length > 0) {
-        for (const entry of existingEntriesPage.items) {
+        for (const entry of existingEntries) {
           if (entry.id <= minRunEntryId || entry.kind !== AssistantEntry.kind)
             continue;
           for (const message of entry.model ?? []) {
@@ -961,7 +976,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
             }
           }
         }
-        const toolResultEntries = existingEntriesPage.items.filter(
+        const toolResultEntries = existingEntries.filter(
           (e) => e.id > minRunEntryId && e.kind === ToolResultEntry.kind,
         );
         const edits: Array<{
@@ -1030,7 +1045,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
           { type: "input", content, requestId: options.requestId },
           context,
         );
-        minRunEntryId = existingEntriesPage.items.at(-1)?.id ?? 0;
+        minRunEntryId = existingEntries.at(-1)?.id ?? 0;
       } else if (
         existingSub.status === "queued" ||
         existingSub.status === "placed"
@@ -1059,18 +1074,13 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       const now = Date.now();
       if (!force && now - lastProgressAt < 250) return;
       lastProgressAt = now;
-      const [page, live] = await Promise.all([
-        root.entries(
-          { minEntryId: minRunEntryId as EntryId, order: "ascending" },
-          500,
-          undefined,
-          BACKGROUND_CONTEXT,
-        ),
+      const [entries, live] = await Promise.all([
+        readRun(minRunEntryId as EntryId),
         harness.snapshot(LiveDoc, root.id, BACKGROUND_CONTEXT),
       ]);
       const projected = projectDurableRunToUIMessage(
         trailingAssistant,
-        page.items,
+        entries,
         minRunEntryId,
         live,
       );
@@ -1100,19 +1110,14 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
       throw capturedError;
     }
 
-    const [finalPage, finalLive] = await Promise.all([
-      root.entries(
-        { minEntryId: minRunEntryId as EntryId, order: "ascending" },
-        500,
-        undefined,
-        BACKGROUND_CONTEXT,
-      ),
+    const [finalEntries, finalLive] = await Promise.all([
+      readRun(minRunEntryId as EntryId),
       harness.snapshot(LiveDoc, root.id, BACKGROUND_CONTEXT),
     ]);
 
     const finalProjected = projectDurableRunToUIMessage(
       trailingAssistant,
-      finalPage.items,
+      finalEntries,
       minRunEntryId,
       finalLive,
     );
