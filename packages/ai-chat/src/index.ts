@@ -762,6 +762,9 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
               if (part.type === "text" && part.text) {
                 content.push({ type: "text", text: part.text });
               } else if (isToolUIPart(part)) {
+                // Streaming arguments are drafts. Importing one makes Pi
+                // synthesize a failure for a call that was never dispatched.
+                if (part.state === "input-streaming") continue;
                 const toolName = getToolName(part);
                 const args =
                   part.input &&
@@ -777,7 +780,8 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
                 });
                 if (
                   part.state === "output-available" ||
-                  part.state === "output-error"
+                  part.state === "output-error" ||
+                  (part.state === undefined && part.output !== undefined)
                 ) {
                   const textOut =
                     part.state === "output-error"
