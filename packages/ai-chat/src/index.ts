@@ -163,6 +163,7 @@ export async function uiMessageToPiUserInput(
   message: UIMessage,
   signal?: AbortSignal,
 ): Promise<UserInput> {
+  signal?.throwIfAborted();
   const blocks: Array<TextContent | ImageContent> = [];
   for (const part of message.parts) {
     if (part.type === "text" && part.text) {
@@ -173,6 +174,9 @@ export async function uiMessageToPiUserInput(
       part.mediaType.startsWith("image/")
     ) {
       const image = await resolveImageContent(part.url, part.mediaType, signal);
+      // A failed image download is optional. A canceled turn must not
+      // be admitted as a partial text-only message or start another fetch.
+      signal?.throwIfAborted();
       if (image) blocks.push(image);
     }
   }
@@ -630,6 +634,7 @@ export async function runDurableChat<M extends UIMessage = UIMessage>(
     }),
   );
 
+  checkDispatch();
   const harness = await Harness.open(
     options.storage,
     {
