@@ -21,6 +21,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
     "ton",       // TON - Low fee
     "bnbbsc",    // BNB (BSC) - Low fee
     "doge",      // Dogecoin - Very low fee
+    "xno",       // Nano (XNO) - No network fee
     "matic",     // Polygon (MATIC) - Very low fee
     "usdtmatic", // USDT (Polygon) - Very low fee
     "usdcmatic", // USDC (Polygon) - Very low fee
@@ -40,6 +41,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
     // 4. TON - Telegram popular
     // 5. DOGE - Classic low fee
     // 6. MATIC - Polygon native
+    // 6b. XNO - Nano, no network fee
 
     // Tier 2: Good Alternatives (Fast, Low fee)
     // 7. USDT (Polygon)
@@ -62,6 +64,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
       "ton", 
       "doge",
       "matic",
+      "xno",
       "usdtmatic",
       "usdcmatic",
       "usdtarb",
@@ -80,6 +83,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
     ltc: ["low-fee", "fast"],
     doge: ["low-fee", "fast"],
     matic: ["low-fee", "fast"],
+    xno: ["low-fee", "fast"],
     usdtmatic: ["low-fee", "fast"],
     usdcmatic: ["low-fee", "fast"],
     usdtarb: ["low-fee", "fast"],
@@ -113,6 +117,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
     if (codeLower.includes("sol")) return "Solana";
     if (codeLower.includes("ton")) return "TON";
     if (codeLower.includes("btc")) return "Bitcoin";
+    if (codeLower === "xno") return "Nano";
     if (codeLower === "eth") return "Ethereum";
     const n = (networkLower ?? "").toLowerCase();
     if (n === "eth") return "Ethereum";
@@ -139,11 +144,13 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
           ? "Bitcoin"
           : id === "ltc"
             ? "Litecoin"
-            : symbol === "USDT"
-              ? "Tether USD"
-              : symbol === "USDC"
-                ? "USD Coin"
-                : symbol;
+            : id === "xno"
+              ? "Nano"
+              : symbol === "USDT"
+                ? "Tether USD"
+                : symbol === "USDC"
+                  ? "USD Coin"
+                  : symbol;
       return {
         id,
         name,
