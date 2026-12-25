@@ -21,7 +21,7 @@ export const getCryptoCurrenciesProcedure = protectedProcedure.query(async () =>
     "ton",       // TON - Low fee
     "bnbbsc",    // BNB (BSC) - Low fee
     "doge",      // Dogecoin - Very low fee
-    "xno",       // Nano (XNO) - No fee, sub-second confirmation
+    "xno",       // Nano (XNO) - No network fee
     "matic",     // Polygon (MATIC) - Very low fee
     "usdtmatic", // USDT (Polygon) - Very low fee
     "usdcmatic", // USDC (Polygon) - Very low fee
